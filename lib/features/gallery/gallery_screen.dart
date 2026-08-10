@@ -10,7 +10,6 @@ import '../../data/models/photo.dart';
 import '../../data/repositories/gallery_repository.dart';
 import '../../shared/widgets/common_widgets.dart';
 import 'album_detail_screen.dart';
-import 'photo_view_screen.dart';
 
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key});
@@ -205,15 +204,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
             itemBuilder: (context, i) => _albumCard(_albums[i]),
           ),
         ],
-        if (_allPhotos.isNotEmpty) ...[
-          if (_albums.isNotEmpty) const SizedBox(height: 18),
-          Text(
-            'All photos',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          _photoGrid(_allPhotos),
-        ],
         if (_albums.isEmpty && _allPhotos.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 60),
@@ -286,45 +276,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _photoGrid(List<Photo> photos) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-      ),
-      itemCount: photos.length,
-      itemBuilder: (context, i) {
-        final photo = photos[i];
-        return GestureDetector(
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => PhotoViewerScreen(
-                photos: photos.map((p) => p.path).toList(),
-                initialIndex: i,
-              ),
-            ),
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Image.file(
-              File(photo.path),
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.broken_image_outlined),
-            ),
-          ),
-        );
-      },
     );
   }
 }
