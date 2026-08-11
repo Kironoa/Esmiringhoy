@@ -373,7 +373,7 @@ class _MemoryDetailScreenState extends State<MemoryDetailScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => PhotoViewerScreen(
-                        photos: _photos.map((p) => p.path).toList(),
+                        photos: _photos,
                         initialIndex: i,
                       ),
                     ),

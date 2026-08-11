@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/services/data_bus.dart';
 import '../../core/utils/formatters.dart';
@@ -9,15 +10,13 @@ import '../../data/models/photo.dart';
 import '../../data/repositories/gallery_repository.dart';
 
 class PhotoViewerScreen extends StatefulWidget {
-  final List<String> photos;
+  final List<Photo> photos;
   final int initialIndex;
-  final Photo? photo;
 
   const PhotoViewerScreen({
     super.key,
     required this.photos,
     required this.initialIndex,
-    this.photo,
   });
 
   @override
@@ -30,30 +29,13 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
   late int _index;
   bool _detailsVisible = true;
 
-  Photo? get _currentPhoto => widget.photo ?? _findPhoto(widget.photos[_index]);
-
-  Photo? _findPhoto(String path) {
-    var found = _photoCache[path];
-    if (found != null) return found;
-    return null;
-  }
-
-  final Map<String, Photo> _photoCache = {};
+  Photo get _currentPhoto => widget.photos[_index];
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex;
     _controller = PageController(initialPage: _index);
-    _preload();
-  }
-
-  Future<void> _preload() async {
-    final photos = await _repo.allPhotos();
-    for (final p in photos) {
-      _photoCache[p.path] = p;
-    }
-    if (mounted) setState(() {});
   }
 
   @override
@@ -64,7 +46,6 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
 
   Future<void> _editCaption() async {
     final photo = _currentPhoto;
-    if (photo == null) return;
     final controller = TextEditingController(text: photo.caption ?? '');
     final caption = await showDialog<String>(
       context: context,
@@ -98,6 +79,7 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
       albumId: photo.albumId,
       planId: photo.planId,
       memoryId: photo.memoryId,
+      isVideo: photo.isVideo,
       createdAt: photo.createdAt,
     );
     await _repo.updatePhoto(updated);
@@ -108,12 +90,15 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
 
   Future<void> _deletePhoto() async {
     final photo = _currentPhoto;
-    if (photo == null) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete photo?'),
-        content: const Text('This photo will be permanently removed.'),
+        title: Text(photo.isVideo ? 'Delete video?' : 'Delete photo?'),
+        content: Text(
+          photo.isVideo
+              ? 'This video will be permanently removed.'
+              : 'This photo will be permanently removed.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -154,21 +139,30 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
             controller: _controller,
             itemCount: widget.photos.length,
             onPageChanged: (i) => setState(() => _index = i),
-            itemBuilder: (context, i) => InteractiveViewer(
-              minScale: 1,
-              maxScale: 5,
-              child: Center(
-                child: Image.file(
-                  File(widget.photos[i]),
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.broken_image_outlined,
-                    color: Colors.white54,
-                    size: 60,
+            itemBuilder: (context, i) {
+              final item = widget.photos[i];
+              if (item.isVideo) {
+                return _VideoPage(
+                  key: PageStorageKey(item.id),
+                  path: item.path,
+                );
+              }
+              return InteractiveViewer(
+                minScale: 1,
+                maxScale: 5,
+                child: Center(
+                  child: Image.file(
+                    File(item.path),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white54,
+                      size: 60,
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
           SafeArea(
             child: GestureDetector(
@@ -211,35 +205,150 @@ class _PhotoViewerScreenState extends State<PhotoViewerScreen> {
                         ),
                       ],
                     ),
-                    if (photo != null && _detailsVisible) ...[
-                      if (photo.caption != null && photo.caption!.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Text(
-                            photo.caption!,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                            ),
+                    if (photo.caption != null && photo.caption!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          photo.caption!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
                           ),
                         ),
-                      if (photo.takenAt != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            Fmt.date(photo.takenAt!),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
+                      ),
+                    if (photo.takenAt != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          Fmt.date(photo.takenAt!),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
                           ),
                         ),
-                    ],
+                      ),
                   ],
                 ),
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VideoPage extends StatefulWidget {
+  final String path;
+
+  const _VideoPage({super.key, required this.path});
+
+  @override
+  State<_VideoPage> createState() => _VideoPageState();
+}
+
+class _VideoPageState extends State<_VideoPage> {
+  VideoPlayerController? _controller;
+  bool _ready = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      final controller = VideoPlayerController.file(File(widget.path));
+      await controller.initialize();
+      controller.setLooping(true);
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _ready = true;
+      });
+      controller.play();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.movie_creation_outlined, color: Colors.white54, size: 60),
+            SizedBox(height: 12),
+            Text(
+              'Could not play this video',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
+      );
+    }
+    final controller = _controller;
+    if (!_ready || controller == null) {
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white70),
+      );
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (controller.value.isPlaying) {
+          controller.pause();
+        } else {
+          controller.play();
+        }
+        setState(() {});
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: AspectRatio(
+              aspectRatio: controller.value.aspectRatio,
+              child: VideoPlayer(controller),
+            ),
+          ),
+          if (!controller.value.isPlaying)
+            const Center(
+              child: Icon(
+                Icons.play_circle_outline,
+                color: Colors.white,
+                size: 72,
+              ),
+            ),
+          if (controller.value.isInitialized)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: VideoProgressIndicator(
+                  controller,
+                  allowScrubbing: true,
+                  colors: const VideoProgressColors(
+                    playedColor: Colors.white,
+                    bufferedColor: Colors.white38,
+                    backgroundColor: Colors.white24,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

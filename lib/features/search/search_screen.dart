@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/photo_picker_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/photo.dart';
 import '../../data/repositories/audio_repository.dart';
@@ -300,8 +301,18 @@ class _SearchScreenState extends State<SearchScreen> {
       case 'Photo':
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) =>
-                PhotoViewerScreen(photos: [r.imagePath ?? ''], initialIndex: 0),
+            builder: (_) => PhotoViewerScreen(
+              photos: [
+                Photo(
+                  id: 'search_${r.id}',
+                  path: r.imagePath ?? '',
+                  isVideo: r.imagePath != null &&
+                      PhotoPickerService.isVideoFile(r.imagePath!),
+                  createdAt: DateTime.now(),
+                ),
+              ],
+              initialIndex: 0,
+            ),
           ),
         );
       case 'Memory':

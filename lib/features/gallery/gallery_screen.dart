@@ -1,15 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../core/services/data_bus.dart';
-import '../../core/services/photo_picker_service.dart';
 import '../../data/models/photo.dart';
 import '../../data/repositories/gallery_repository.dart';
 import '../../shared/widgets/common_widgets.dart';
 import 'album_detail_screen.dart';
+import 'media_thumb.dart';
 
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key});
@@ -92,81 +89,22 @@ class _GalleryScreenState extends State<GalleryScreen> {
     await _load();
   }
 
-  Future<void> _importToLibrary() async {
-    final paths = await PhotoPickerService.instance.pickPhotos();
-    for (final path in paths) {
-      await _repo.addPhoto(
-        Photo(
-          id: const Uuid().v4(),
-          path: path,
-          takenAt: DateTime.now(),
-          createdAt: DateTime.now(),
-        ),
-      );
-    }
-    if (paths.isNotEmpty) {
-      if (!mounted) return;
-      context.read<DataBus>().bump();
-      await _load();
-    }
-  }
-
-  Future<void> _takePhoto() async {
-    final path = await PhotoPickerService.instance.takePhoto();
-    if (path == null) {
-      if (mounted) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Camera permission needed'),
-            content: const Text(
-              'Our Plans needs camera access to take photos. You can grant it in your device settings.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-      }
-      return;
-    }
-    await _repo.addPhoto(
-      Photo(
-        id: const Uuid().v4(),
-        path: path,
-        takenAt: DateTime.now(),
-        createdAt: DateTime.now(),
-      ),
-    );
-    if (!mounted) return;
-    context.read<DataBus>().bump();
-    await _load();
-  }
-
   List<Photo> _photosIn(Album album) =>
       _allPhotos.where((p) => p.albumId == album.id).toList();
+
+  String _mediaCount(List<Photo> photos) {
+    final videos = photos.where((p) => p.isVideo).length;
+    final pics = photos.length - videos;
+    final parts = <String>[];
+    if (pics > 0) parts.add('$pics photo${pics == 1 ? '' : 's'}');
+    if (videos > 0) parts.add('$videos video${videos == 1 ? '' : 's'}');
+    return parts.isEmpty ? 'Empty' : parts.join(', ');
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Gallery'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.photo_camera_outlined),
-            tooltip: 'Take a photo',
-            onPressed: _takePhoto,
-          ),
-          IconButton(
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            tooltip: 'Import photos',
-            onPressed: _importToLibrary,
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Gallery')),
       body: _loading
           ? const AppLoadingState()
           : _error != null
@@ -211,7 +149,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
               icon: Icons.photo_library_outlined,
               title: 'Your gallery is empty',
               subtitle:
-                  'Import photos or create an album to start your scrapbook.',
+                  'Import photos or videos or create an album to start your scrapbook.',
             ),
           ),
       ],
@@ -220,7 +158,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   Widget _albumCard(Album album) {
     final photos = _photosIn(album);
-    final cover = photos.isEmpty ? null : photos.first.path;
+    final cover = photos.isEmpty ? null : photos.first;
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () => Navigator.of(context).push(
@@ -240,11 +178,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
                 child: cover == null
                     ? const Icon(Icons.photo_library_outlined, size: 40)
                     : SizedBox.expand(
-                        child: Image.file(
-                          File(cover),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image_outlined, size: 40),
+                        child: MediaThumb(
+                          path: cover.path,
+                          isVideo: cover.isVideo,
+                          fallbackIcon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 40,
+                          ),
                         ),
                       ),
               ),
@@ -264,7 +204,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     ),
                   ),
                   Text(
-                    '${photos.length} photo${photos.length == 1 ? '' : 's'}',
+                    _mediaCount(photos),
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,

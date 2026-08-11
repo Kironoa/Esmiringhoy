@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +6,7 @@ import '../../core/services/photo_picker_service.dart';
 import '../../data/models/photo.dart';
 import '../../data/repositories/gallery_repository.dart';
 import '../../shared/widgets/common_widgets.dart';
+import 'media_thumb.dart';
 import 'photo_view_screen.dart';
 
 class AlbumDetailScreen extends StatefulWidget {
@@ -86,22 +85,23 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
     await _load();
   }
 
-  Future<void> _addPhotos() async {
-    final paths = await PhotoPickerService.instance.pickPhotos();
-    for (final path in paths) {
-      final photo = _photos.where((p) => p.path == path).toList();
+  Future<void> _addMedia() async {
+    final picked = await PhotoPickerService.instance.pickMedia();
+    for (final m in picked) {
+      final photo = _photos.where((p) => p.path == m.path).toList();
       if (photo.isNotEmpty) continue;
       await _repo.addPhoto(
         Photo(
           id: _uid(),
-          path: path,
+          path: m.path,
+          isVideo: m.isVideo,
           albumId: widget.albumId,
           takenAt: DateTime.now(),
           createdAt: DateTime.now(),
         ),
       );
     }
-    if (paths.isNotEmpty) {
+    if (picked.isNotEmpty) {
       if (!mounted) return;
       context.read<DataBus>().bump();
       await _load();
@@ -114,7 +114,7 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete album?'),
         content: Text(
-          '"${_album!.name}" and all photos inside it will be removed.',
+          '"${_album!.name}" and all photos and videos inside it will be removed.',
         ),
         actions: [
           TextButton(
@@ -167,8 +167,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
           : _photos.isEmpty
           ? const AppEmptyState(
               icon: Icons.add_photo_alternate_outlined,
-              title: 'No photos in this album yet',
-              subtitle: 'Add photos to start collecting memories.',
+              title: 'No photos or videos in this album yet',
+              subtitle: 'Add photos and videos to start collecting memories.',
             )
           : GridView.builder(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
@@ -184,9 +184,8 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => PhotoViewerScreen(
-                        photos: _photos.map((p) => p.path).toList(),
+                        photos: _photos,
                         initialIndex: i,
-                        photo: photo,
                       ),
                     ),
                   ),
@@ -196,21 +195,16 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: Image.file(
-                      File(photo.path),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
-                    ),
+                    child: MediaThumb(path: photo.path, isVideo: photo.isVideo),
                   ),
                 );
               },
             ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab_album_detail',
-        onPressed: _addPhotos,
+        onPressed: _addMedia,
         icon: const Icon(Icons.add_photo_alternate_outlined),
-        label: const Text('Add Photos'),
+        label: const Text('Add Photos & Videos'),
       ),
     );
   }

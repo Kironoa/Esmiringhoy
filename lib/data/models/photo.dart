@@ -26,6 +26,7 @@ class Photo {
   String? albumId;
   String? planId;
   String? memoryId;
+  bool isVideo;
   final DateTime createdAt;
 
   Photo({
@@ -36,6 +37,7 @@ class Photo {
     this.albumId,
     this.planId,
     this.memoryId,
+    this.isVideo = false,
     required this.createdAt,
   });
 
@@ -47,6 +49,7 @@ class Photo {
     'album_id': albumId,
     'plan_id': planId,
     'memory_id': memoryId,
+    'is_video': isVideo ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
   };
 
@@ -60,6 +63,7 @@ class Photo {
     albumId: m['album_id'] as String?,
     planId: m['plan_id'] as String?,
     memoryId: m['memory_id'] as String?,
+    isVideo: (m['is_video'] as int? ?? 0) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at'] as int),
   );
 }

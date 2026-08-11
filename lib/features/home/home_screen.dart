@@ -5,10 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/services/data_bus.dart';
-import '../../core/services/photo_picker_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/enums.dart';
-import '../../data/models/photo.dart';
 import '../../data/models/plan.dart';
 import '../../data/repositories/audio_repository.dart';
 import '../../data/repositories/expense_repository.dart';
@@ -40,7 +38,6 @@ class _HomeStats {
   final int photos;
   final int notes;
   final int audio;
-  final List<dynamic> recentNotes;
   final List<Plan> recentCompleted;
 
   const _HomeStats({
@@ -53,7 +50,6 @@ class _HomeStats {
     this.photos = 0,
     this.notes = 0,
     this.audio = 0,
-    this.recentNotes = const [],
     this.recentCompleted = const [],
   });
 }
@@ -99,7 +95,6 @@ class _HomeScreenState extends State<HomeScreen> {
         _galleryRepo.photoCount(),
         _noteRepo.count(),
         _audioRepo.count(),
-        _noteRepo.getAll(),
       ]);
       final stats = _HomeStats(
         nextPlan: upcoming.isNotEmpty ? upcoming.first : null,
@@ -111,7 +106,6 @@ class _HomeScreenState extends State<HomeScreen> {
         photos: results[2] as int,
         notes: results[3] as int,
         audio: results[4] as int,
-        recentNotes: (results[5] as List).take(3).toList(),
         recentCompleted: recentCompleted.take(2).toList(),
       );
       if (mounted) {
@@ -143,8 +137,6 @@ class _HomeScreenState extends State<HomeScreen> {
         Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => const NoteEditScreen()));
-      case QuickAction.addPhoto:
-        _addPhoto();
       case QuickAction.recordAudio:
         Navigator.of(context).push(
           MaterialPageRoute(
@@ -154,53 +146,35 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _addPhoto() async {
-    final paths = await PhotoPickerService.instance.pickPhotos();
-    if (paths.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('No photos were added.')));
-      }
-      return;
-    }
-    var added = 0;
-    for (final path in paths) {
-      await _galleryRepo.addPhoto(_photo(path));
-      added++;
-    }
-    if (!mounted) return;
-    context.read<DataBus>().bump();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          added == 1
-              ? 'Photo saved to your gallery.'
-              : '$added photos saved to your gallery.',
-        ),
-      ),
-    );
-  }
-
-  Photo _photo(String path) => Photo(
-    id: _id('photo'),
-    path: path,
-    takenAt: DateTime.now(),
-    createdAt: DateTime.now(),
-  );
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            const Text('Our Plans'),
-            Text(
-              AppConstants.tagline,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'assets/images/logo.jpg',
+                width: 34,
+                height: 34,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Our Plans'),
+                Text(
+                  AppConstants.tagline,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -290,10 +264,6 @@ class _HomeScreenState extends State<HomeScreen> {
             onAction: null,
           ),
           ..._upcomingList(context, stats.upcoming.skip(1).toList()),
-        ],
-        if (stats.recentNotes.isNotEmpty) ...[
-          const SectionHeader(title: 'Recent notes'),
-          ...stats.recentNotes.map((n) => _noteTile(context, n)),
         ],
         if (stats.recentCompleted.isNotEmpty) ...[
           const SectionHeader(
@@ -441,7 +411,6 @@ class _HomeScreenState extends State<HomeScreen> {
       (QuickAction.newPlan, Icons.add_circle_outline, 'New Plan'),
       (QuickAction.addExpense, Icons.receipt_outlined, 'Expense'),
       (QuickAction.newNote, Icons.edit_note, 'Note'),
-      (QuickAction.addPhoto, Icons.add_a_photo_outlined, 'Photo'),
       (QuickAction.recordAudio, Icons.mic_none, 'Voice'),
     ];
     return Padding(
@@ -531,38 +500,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _noteTile(BuildContext context, dynamic note) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-      child: Card(
-        child: ListTile(
-          leading: const Icon(Icons.sticky_note_2_outlined),
-          title: Text(
-            note.title.isEmpty ? 'Untitled note' : note.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            note.content,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Text(
-            Fmt.dateShort(note.updatedAt),
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => NoteEditScreen(noteId: note.id)),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _completedTile(BuildContext context, Plan plan) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -590,7 +527,4 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-enum QuickAction { newPlan, addExpense, newNote, addPhoto, recordAudio }
-
-String _id(String prefix) =>
-    '${prefix}_${DateTime.now().millisecondsSinceEpoch}';
+enum QuickAction { newPlan, addExpense, newNote, recordAudio }

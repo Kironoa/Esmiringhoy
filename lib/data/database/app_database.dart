@@ -31,8 +31,15 @@ class AppDatabase {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, version) => _createSchema(db),
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE photos ADD COLUMN is_video INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+        },
       ),
     );
   }
@@ -42,7 +49,7 @@ class AppDatabase {
     final db = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, version) => _createSchema(db),
       ),
     );
@@ -130,6 +137,7 @@ CREATE TABLE photos (
   album_id TEXT,
   plan_id TEXT,
   memory_id TEXT,
+  is_video INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 )''');
     await db.execute('''

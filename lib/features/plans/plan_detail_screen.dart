@@ -953,7 +953,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PhotoViewerScreen(
-          photos: _photos.map((p) => p.path).toList(),
+          photos: _photos,
           initialIndex: index,
         ),
       ),

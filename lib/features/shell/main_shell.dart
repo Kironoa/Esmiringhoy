@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../home/home_screen.dart';
+import '../notes/notes_screen.dart';
 import '../plans/plans_screen.dart';
 import '../expenses/expenses_screen.dart';
 import '../memories/memories_screen.dart';
@@ -21,6 +22,7 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final screens = [
       const HomeScreen(),
+      const NotesScreen(),
       const PlansScreen(),
       const ExpensesScreen(),
       const MemoriesScreen(),
@@ -37,6 +39,11 @@ class _MainShellState extends State<MainShell> {
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.sticky_note_2_outlined),
+            selectedIcon: Icon(Icons.sticky_note_2),
+            label: 'Notes',
           ),
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
